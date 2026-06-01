@@ -11,17 +11,17 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
  name: echo
- namespace: sound-reapter
+ namespace: sound-repeater
 spec:
  rules:
-  https: 
-   http: example.org/echo
+  - host: example.org/echo
+   http: 
    paths:
     path: /
     pathType: Prefix
     backend:
-     service:
-      name: echoserver-service
+     service: 
+      name: schoserver-service
       port:
        number: 8080
 EOF
