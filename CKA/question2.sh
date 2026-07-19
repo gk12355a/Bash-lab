@@ -6,7 +6,7 @@
 # http://example.org/echo using Service port 8080 
 # The availability of service schoserver-service can be checked using the 
 # following command which should return 200. 
-cat << EOF >> ing.yaml
+cat << EOF > ing.yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -14,15 +14,15 @@ metadata:
  namespace: sound-repeater
 spec:
  rules:
-  - host: example.org/echo
-   http: 
-   paths:
-    path: /
-    pathType: Prefix
-    backend:
-     service: 
-      name: schoserver-service
-      port:
-       number: 8080
+ - host: example.org
+   http:
+    paths:
+     - path: /echo
+       pathType: Prefix
+       backend:
+        service:
+         name: schoserver-service
+         port:
+          number: 8080
 EOF
 kubectl apply -f ing.yaml

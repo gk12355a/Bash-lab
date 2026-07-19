@@ -9,7 +9,7 @@
 # It may help to temporarily scale the WordPress Deployment to 0 replicas while updating the resource requests. 
 # After updates, confirm: 
 # All Pods are running and ready. 
-kubectl scale --replicas=0 deployment wordPress -n relative-fawn
-kubectl edit deployment wordPress -n relative-fawn
-# find to containers path in yaml file and change the resource to a fair request.cpu=100m request.memory=200Mi
-kubectl scale --replicas=3 deployment wordPress -n relative-fawn
+k scale --replicas=0 deployment wordpress -n relative-fawn
+k edit deployment wordpress -n relative-fawn
+requests.cpu=100m requests.memory=250Mi
+k scale --replicas=3 deployment wordpress -n relative-fawn

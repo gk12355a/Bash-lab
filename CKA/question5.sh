@@ -4,23 +4,24 @@
 # # /bin/sh -c "tail n+1 -f /var/log/synergy-leverager.log" 
 # Use a Volume mounted at /var/log to make the log file synergy-leverager.log available to the co-locator container. 
 # Do not modify the specification of the existing container other then adding the required volume mount: 
-kubectl get deployment synergy-leverager -n default -o yaml > synergy-leverager.yaml
-kubectl edit deployment synergy-leverager -n default
+k get deployment synergy-leverager -o -yaml > synergy-leverager.yaml
 vi synergy-leverager.yaml
-# add 
-containers: 
- - name: synergy-leverager
-   volumeMounts:
-    - name: varlog
-      path: /var/log
- - name: sidecar
-   image: busybox: stable
-   command: 
-   - /bin/sh
-   - - c
-   - "tail n+1 -f /var/log/synergy-leverager.log" 
-   volumeMounts:
-   - name: varlog
-     mountPath: /var/log
-kubectl apply -f synergy-leverager.yaml
-kubectl get pod -n default
+tifm 
+volumes:
+- name: data
+  empyDir: {}
+containers:
+- name: sidecar
+  image: busybox:stable
+  command:
+  - /bin/sh
+  - -c
+  - "tail n+1 -f /var/log/synergy-leverager.log"
+  volumeMounts:
+  - name: data
+    mountPath: /var/log
+k apply -f synergy-leverager.yaml
+
+
+
+

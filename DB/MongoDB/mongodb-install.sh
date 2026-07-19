@@ -56,8 +56,8 @@ echo "[4] Khởi động MongoDB..."
 sudo systemctl daemon-reexec
 sudo systemctl enable --now mongod
 
-echo "✅ Cài đặt MongoDB hoàn tất trên $LOCAL_IP"
-echo "👉 Nếu đây là DB-master ($MASTER_IP), hãy đăng nhập mongosh và chạy:"
+echo " Cài đặt MongoDB hoàn tất trên $LOCAL_IP"
+echo " Nếu đây là DB-master ($MASTER_IP), hãy đăng nhập mongosh và chạy:"
 echo "    rs.initiate({ _id: \"$REPL_SET\", members: [{ _id: 0, host: \"db-master:27017\" }] })"
 echo "    rs.add(\"db-slave:27017\")"
 
