@@ -141,7 +141,7 @@ sudo umount /data
 
 Thu nhỏ LV, format lại XFS và restore
 ```
-sudo lvreduce -L 18G /dev/vgdata/lvdata
+sudo lvreduce --fs ignore -L 18G /dev/vgdata/lvdata
 sudo mkfs.xfs -f /dev/vgdata/lvdata
 sudo mount /dev/vgdata/lvdata /data
 sudo tar xzf /root/data-shrink-backup.tgz -C /data

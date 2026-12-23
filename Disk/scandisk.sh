@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+
+# chỉ dùng để mở rộng dung lượng một đĩa đã tồn tại
 set -e
 
 DISK="sdb"
