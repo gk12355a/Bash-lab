@@ -1,13 +1,2 @@
-// Forward Zone cho mạng nội bộ labdns.arch
-zone "labdns.arch" IN {
-    type primary;
-    file "/etc/bind/zones/db.labdns.arch";
-    allow-update { none; };
-};
-
-// Reverse Zone cho dải 192.168.23.0/24
-zone "23.168.192.in-addr.arpa" IN {
-    type primary;
-    file "/etc/bind/zones/db.192.168.23";
-    allow-update { none; };
-};
+// File trống có chủ đích — bạn sẽ tự thêm zone/domain bằng Webmin
+// (Servers -> BIND DNS Server -> Create master zone).

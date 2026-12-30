@@ -151,8 +151,8 @@ sequenceDiagram
 
 ```text
 DNS-lab/
-├── install.sh                 # Cài BIND9 + UFW + tắt DNSStubListener
-├── setup-dhcp.sh              # Cài isc-dhcp-server + cập nhật zone trỏ .129
+├── install.sh                 # Chỉ cài BIND9 cơ bản + UFW + tắt DNSStubListener (không tạo zone)
+├── setup-dhcp.sh              # Chỉ cài isc-dhcp-server (không đụng zone BIND9)
 ├── setup-webmin.sh            # Cài Webmin + mở UFW 10000/tcp
 ├── fix-labdns-zone.sh         # Sửa lỗi lệch SOA/NS/CNAME trong db.labdns.arch
 ├── cleanup.sh                 # Rollback/dọn dẹp toàn bộ bài lab
@@ -291,7 +291,7 @@ curl http://labdns.arch          # Welcome to nginx!
 > [!IMPORTANT]
 > **Tất cả 5 script bên dưới đều chạy trên VM1 (`192.168.23.130`) bằng quyền `sudo`** (không chạy trên VM2 `.129` hay VM3 Client). Riêng bước bật/tắt DHCP mặc định làm trên **Máy host VMware**, và bước renew DHCP làm trên **VM2 & VM3**.
 
-### 8.1. `install.sh` — Cài đặt BIND9, tắt `DNSStubListener` & cấu hình UFW
+### 8.1. `install.sh` — Cài đặt BIND9 cơ bản (không tạo zone riêng), tắt `DNSStubListener` & cấu hình UFW
 - **Chạy trên:** **VM1 (`192.168.23.130`)**
 - **Lệnh:** `sudo bash install.sh`
 
@@ -304,8 +304,6 @@ CONFIG_DIR="${SCRIPT_DIR}/configs"
 BACKUP_DIR="/var/backups/bind9-setup-$(date +%Y%m%d-%H%M%S)"
 LAN_SUBNET="192.168.23.0/24"
 SERVER_IP="192.168.23.130"
-DOMAIN="labdns.arch"
-REV_ZONE="23.168.192.in-addr.arpa"
 
 if [[ "${EUID}" -ne 0 ]]; then
     echo "Lỗi: Vui lòng chạy script này với quyền sudo:"
@@ -331,12 +329,10 @@ elif [[ -f /etc/resolv.conf ]]; then
     cp -a /etc/resolv.conf "${BACKUP_DIR}/resolv.conf"
 fi
 
-echo "=== [3/7] Triển khai cấu hình BIND9 và zone files ==="
+echo "=== [3/7] Triển khai cấu hình BIND9 cơ bản (chưa tạo zone riêng) ==="
 mkdir -p /etc/bind/zones
 install -o root -g bind -m 644 "${CONFIG_DIR}/named.conf.options" /etc/bind/named.conf.options
 install -o root -g bind -m 644 "${CONFIG_DIR}/named.conf.local" /etc/bind/named.conf.local
-install -o root -g bind -m 644 "${CONFIG_DIR}/db.labdns.arch" /etc/bind/zones/db.labdns.arch
-install -o root -g bind -m 644 "${CONFIG_DIR}/db.192.168.23" /etc/bind/zones/db.192.168.23
 
 # Tạo thư mục log phù hợp quyền AppArmor trên Ubuntu 24.04
 mkdir -p /var/log/named
@@ -352,25 +348,20 @@ if [[ -f /etc/default/named ]]; then
     fi
 fi
 
-echo "=== [4/7] Kiểm tra cú pháp BIND9 và zone files ==="
+echo "=== [4/7] Kiểm tra cú pháp BIND9 ==="
 named-checkconf
-named-checkzone "${DOMAIN}" /etc/bind/zones/db.labdns.arch
-named-checkzone "${REV_ZONE}" /etc/bind/zones/db.192.168.23
 
 echo "=== [5/7] Tắt DNSStubListener của systemd-resolved và khởi động BIND9 ==="
 mkdir -p /etc/systemd/resolved.conf.d
 install -o root -g root -m 644 "${CONFIG_DIR}/99-disable-stub.conf" /etc/systemd/resolved.conf.d/99-disable-stub.conf
 systemctl restart systemd-resolved
 
-# Thay /etc/resolv.conf sang trỏ trực tiếp về BIND9 cục bộ (127.0.0.1)
-# Giữ tạm fallback 1.1.1.1 trong lúc named khởi động? Không cần, named sẽ chạy ngay sau đây.
 systemctl enable named
 systemctl restart named
 
 rm -f /etc/resolv.conf
 cat <<'EOF' > /etc/resolv.conf
 nameserver 127.0.0.1
-search labdns.arch
 options edns0 trust-ad
 EOF
 chmod 644 /etc/resolv.conf
@@ -382,15 +373,9 @@ ufw allow from "${LAN_SUBNET}" to any port 53 proto udp comment 'DNS LAN UDP'
 ufw --force enable
 ufw status verbose
 
-echo "=== [7/7] Kiểm tra hoạt động DNS ==="
+echo "=== [7/7] Kiểm tra hoạt động BIND9 ==="
 echo "--- Service status ---"
 systemctl --no-pager --lines=5 status named
-
-echo "--- Forward lookup (ns1.${DOMAIN}) ---"
-dig @"${SERVER_IP}" "ns1.${DOMAIN}" +short
-
-echo "--- Reverse lookup (${SERVER_IP}) ---"
-dig @"${SERVER_IP}" -x "${SERVER_IP}" +short
 
 echo "--- External forwarding (google.com) ---"
 dig @"${SERVER_IP}" google.com +short | head -n 3
@@ -400,16 +385,17 @@ ls -la /var/log/named/
 
 cat <<EOF
 
-Hoàn tất!
+Hoàn tất cài đặt BIND9 cơ bản!
+- Chưa tạo zone nội bộ nào — bạn sẽ tự thêm domain/zone trên Webmin sau (Servers -> BIND DNS Server).
 - Bản sao lưu cấu hình cũ: ${BACKUP_DIR}
 - Log truy vấn DNS: /var/log/named/query.log
-- Lưu ý nhỏ: Trên server đang có cấu hình 'DNS Domain: 8.8.4.4' trên ens33
-  (có thể nằm trong /etc/netplan/50-cloud-init.yaml). Nên kiểm tra lại file đó
-  nếu bạn dùng netplan trực tiếp; /etc/resolv.conf hiện đã được trỏ về 127.0.0.1.
+- Bước tiếp theo (nếu cần):
+    sudo bash ${SCRIPT_DIR}/setup-dhcp.sh
+    sudo bash ${SCRIPT_DIR}/setup-webmin.sh
 EOF
 ```
 
-### 8.2. `setup-dhcp.sh` — Cài đặt ISC DHCP Server & cập nhật zone BIND9
+### 8.2. `setup-dhcp.sh` — Cài đặt ISC DHCP Server (tách riêng, không đụng zone BIND9)
 - **Chạy trên:** **VM1 (`192.168.23.130`)** *(sau khi đã tắt DHCP của `VMnet8` trên **Máy host VMware**)*
 - **Lệnh:** `sudo bash setup-dhcp.sh`
 
@@ -426,19 +412,12 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
-echo "=== [1/5] Cài đặt isc-dhcp-server ==="
+echo "=== [1/4] Cài đặt isc-dhcp-server ==="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y isc-dhcp-server
 
-echo "=== [2/5] Cập nhật zone BIND9 (trỏ labdns.arch -> 192.168.23.129) ==="
-install -o root -g bind -m 644 "${CONFIG_DIR}/db.labdns.arch" /etc/bind/zones/db.labdns.arch
-install -o root -g bind -m 644 "${CONFIG_DIR}/db.192.168.23" /etc/bind/zones/db.192.168.23
-named-checkzone labdns.arch /etc/bind/zones/db.labdns.arch
-named-checkzone 23.168.192.in-addr.arpa /etc/bind/zones/db.192.168.23
-rndc reload
-
-echo "=== [3/5] Triển khai cấu hình DHCP Server trên ens33 ==="
+echo "=== [2/4] Triển khai cấu hình DHCP Server trên ens33 ==="
 install -o root -g root -m 644 "${CONFIG_DIR}/dhcpd.conf" /etc/dhcp/dhcpd.conf
 if grep -q '^INTERFACESv4=' /etc/default/isc-dhcp-server; then
     sed -i 's/^INTERFACESv4=.*/INTERFACESv4="ens33"/' /etc/default/isc-dhcp-server
@@ -447,25 +426,21 @@ else
 fi
 dhcpd -t -cf /etc/dhcp/dhcpd.conf
 
-echo "=== [4/5] Mở Firewall UFW cho DHCP (UDP 67/68) ==="
+echo "=== [3/4] Mở Firewall UFW cho DHCP (UDP 67/68) ==="
 ufw allow in on ens33 from any port 68 to any port 67 proto udp comment 'DHCP LAN'
 
-echo "=== [5/5] Khởi động isc-dhcp-server ==="
+echo "=== [4/4] Khởi động isc-dhcp-server ==="
 systemctl enable isc-dhcp-server
 systemctl restart isc-dhcp-server
 systemctl --no-pager --lines=5 status isc-dhcp-server
 
 cat <<'EOF'
 
-Hoàn tất!
-1. Hãy đảm bảo bạn ĐÃ TẮT DHCP mặc định của VMware trên VMnet8
-   (Virtual Network Editor -> bỏ tích "Use local DHCP service to distribute IP address to VMs").
-2. Kiểm tra trên server client (.128) — KHÔNG cần sửa /etc/hosts hay /etc/resolv.conf:
-     sudo dhclient -r ens33 && sudo dhclient ens33
-     (hoặc: sudo netplan apply / reboot VM)
-     resolvectl status
-     dig labdns.arch +short     # phải trả về 192.168.23.129
-     curl http://labdns.arch    # truy cập Nginx trên .129
+Hoàn tất cài đặt DHCP Server!
+- DHCP đã cấp DNS Server (Option 6) = 192.168.23.130 và ghim IP .129 cho MAC 00:0c:29:5b:2a:19.
+- Không đụng tới zone BIND9 — bạn tự tạo/quản lý domain trên Webmin (Servers -> BIND DNS Server).
+- Đảm bảo bạn ĐÃ TẮT DHCP mặc định của VMware trên VMnet8 (Virtual Network Editor).
+- Trên các VM client (.128, .129): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" (hoặc reboot).
 EOF
 ```
 
@@ -811,22 +786,11 @@ logging {
 ### 9.2. `configs/named.conf.local` → `/etc/bind/named.conf.local` (VM1 `.130`)
 
 ```text
-// Forward Zone cho mạng nội bộ labdns.arch
-zone "labdns.arch" IN {
-    type primary;
-    file "/etc/bind/zones/db.labdns.arch";
-    allow-update { none; };
-};
-
-// Reverse Zone cho dải 192.168.23.0/24
-zone "23.168.192.in-addr.arpa" IN {
-    type primary;
-    file "/etc/bind/zones/db.192.168.23";
-    allow-update { none; };
-};
+// File trống có chủ đích — bạn sẽ tự thêm zone/domain bằng Webmin
+// (Servers -> BIND DNS Server -> Create master zone).
 ```
 
-### 9.3. `configs/db.labdns.arch` → `/etc/bind/zones/db.labdns.arch` (VM1 `.130`)
+### 9.3. `configs/db.labdns.arch` *(file mẫu tham khảo — `install.sh` không tự nạp)*
 
 ```dns
 $TTL    86400
@@ -848,7 +812,7 @@ ns1     IN      A       192.168.23.130
 www     IN      CNAME   labdns.arch.
 ```
 
-### 9.4. `configs/db.192.168.23` → `/etc/bind/zones/db.192.168.23` (VM1 `.130`)
+### 9.4. `configs/db.192.168.23` *(file mẫu tham khảo — `install.sh` không tự nạp)*
 
 ```dns
 $TTL    86400
@@ -883,9 +847,11 @@ subnet 192.168.23.0 netmask 255.255.255.0 {
     option broadcast-address 192.168.23.255;
     option routers 192.168.23.2;
 
-    # Option 6 & Option 15: phát tự động DNS server & search domain cho client
+    # Option 6: tự động phát DNS server về VM1 (.130)
     option domain-name-servers 192.168.23.130;
-    option domain-name "labdns.arch";
+
+    # Option 15 (tùy chọn): bỏ comment và điền domain sau khi bạn tạo zone trên Webmin
+    # option domain-name "labdns.arch";
 }
 
 # Ghim cố định IP .129 cho máy chủ Nginx (.129)
