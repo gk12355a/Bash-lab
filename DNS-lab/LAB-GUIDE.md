@@ -104,7 +104,7 @@ sequenceDiagram
 | `named` (BIND9) | `inactive` | `active` — lắng nghe `127.0.0.1:53` & `192.168.23.130:53` (`tcp`/`udp`), chế độ IPv4 (`-4`) |
 | `isc-dhcp-server` | `inactive` | `active` — lắng nghe `0.0.0.0:67/udp` trên interface `ens33` |
 | `webmin` | `inactive` | `active` — lắng nghe `*:10000` (`https://192.168.23.130:10000`) |
-| `systemd-resolved` | `active` (stub `127.0.0.53/54`) | `active` với `DNSStubListener=no`; `/etc/resolv.conf` trỏ về `127.0.0.1` (`search labdns.arch`) |
+| `systemd-resolved` | `active` (stub `127.0.0.53/54`) | `active` với `DNSStubListener=no`; `/etc/resolv.conf` trỏ về `127.0.0.1` *(không gắn `search` cứng)* |
 
 ### 4.2. Chi tiết BIND9 (`/etc/bind/`)
 
