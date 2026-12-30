@@ -10,5 +10,5 @@ $TTL    86400
 @       IN      NS      ns1.labdns.arch.
 
 ; Bản ghi PTR
-130     IN      PTR     ns1.labdns.arch.
-129     IN      PTR     labdns.arch.
+38      IN      PTR     ns1.labdns.arch.
+37      IN      PTR     labdns.arch.

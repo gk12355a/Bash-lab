@@ -35,8 +35,8 @@ systemctl --no-pager --lines=5 status isc-dhcp-server
 cat <<'EOF'
 
 Hoàn tất cài đặt DHCP Server!
-- DHCP đã cấp DNS Server (Option 6) = 192.168.23.130 và ghim IP .129 cho MAC 00:0c:29:5b:2a:19.
+- DHCP đã cấp DNS Server (Option 6) = 192.168.23.38 và ghim IP .37 cho MAC 00:0c:29:5b:2a:19.
 - Không đụng tới zone BIND9 — bạn tự tạo/quản lý domain trên Webmin (Servers -> BIND DNS Server).
 - Đảm bảo bạn ĐÃ TẮT DHCP mặc định của VMware trên VMnet8 (Virtual Network Editor).
-- Trên các VM client (.128, .129): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" (hoặc reboot).
+- Trên các VM client (.36, .37): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" (hoặc reboot).
 EOF

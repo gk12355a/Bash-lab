@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${SCRIPT_DIR}/configs"
 BACKUP_DIR="/var/backups/bind9-setup-$(date +%Y%m%d-%H%M%S)"
 LAN_SUBNET="192.168.23.0/24"
-SERVER_IP="192.168.23.130"
+SERVER_IP="192.168.23.38"
 
 if [[ "${EUID}" -ne 0 ]]; then
     echo "Lỗi: Vui lòng chạy script này với quyền sudo:"

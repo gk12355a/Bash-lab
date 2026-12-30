@@ -2,7 +2,7 @@
 set -euo pipefail
 
 LAN_SUBNET="192.168.23.0/24"
-SERVER_IP="192.168.23.130"
+SERVER_IP="192.168.23.38"
 REPO_SCRIPT="/tmp/webmin-setup-repo.sh"
 
 if [[ "${EUID}" -ne 0 ]]; then

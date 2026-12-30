@@ -20,7 +20,7 @@ Cách dùng: sudo bash $0 [--remove-labdns2]
 Mặc định:
   - Sao lưu ${ZONE_FILE} vào /var/backups/bind9-fix-<timestamp>/
   - Sửa lại SOA, NS và www CNAME trong db.labdns.arch về đúng labdns.arch.
-  - Tăng Serial lên 2026123006 (cao hơn 2026123005 hiện tại trên .130)
+  - Tăng Serial lên 2026123006 (cao hơn 2026123005 hiện tại trên .38)
   - Kiểm tra cú pháp bằng named-checkconf / named-checkzone và rndc reload
 
 Tùy chọn:
@@ -61,11 +61,11 @@ $TTL    86400
 ; Nameserver chính
 @       IN      NS      ns1.labdns.arch.
 
-; DNS + DHCP Server (.130)
-ns1     IN      A       192.168.23.130
+; DNS + DHCP Server (.38)
+ns1     IN      A       192.168.23.38
 
-; Nginx Web Server (.129)
-@       IN      A       192.168.23.129
+; Nginx Web Server (.37)
+@       IN      A       192.168.23.37
 www     IN      CNAME   labdns.arch.
 EOF
 chown root:bind "${ZONE_FILE}"

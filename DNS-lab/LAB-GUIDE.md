@@ -11,9 +11,9 @@ Tài liệu này tổng hợp toàn bộ kiến trúc, thành phần, cấu hìn
 
 - Xây dựng **DNS Server nội bộ (BIND9)** quản lý các zone riêng (`labdns.arch`, `labdns2.arch`), reverse zone (`23.168.192.in-addr.arpa`) và forward truy vấn Internet ra `1.1.1.1` / `8.8.8.8`.
 - Xây dựng **DHCP Server (`isc-dhcp-server`)** tự động cấp IP, Gateway, **Option 6 (DNS Server)** và **Option 15 (Search Domain)** cho mọi máy trong LAN — thay thế DHCP mặc định của VMware.
-- Ghim cố định IP (**DHCP Static Reservation**) theo địa chỉ MAC cho server dịch vụ (Nginx `.129`) để tránh lệch bản ghi DNS.
+- Ghim cố định IP (**DHCP Static Reservation**) theo địa chỉ MAC cho server dịch vụ (Nginx `.37`) để tránh lệch bản ghi DNS.
 - Triển khai **Webmin** để quản lý zone/bản ghi DNS và DHCP trực quan qua giao diện web.
-- Kiểm chứng trên máy client thuần (`.128`): không cấu hình host/resolver thủ công vẫn truy cập được `http://labdns.arch` và `http://labdns2.arch`.
+- Kiểm chứng trên máy client thuần (`.36`): không cấu hình host/resolver thủ công vẫn truy cập được `http://labdns.arch` và `http://labdns2.arch`.
 
 ---
 
@@ -27,24 +27,24 @@ flowchart LR
     EXT["Upstream DNS\n(1.1.1.1 / 8.8.8.8)"]
     ADM["Admin Browser\n(Mạng LAN 192.168.23.0/24)"]
 
-    subgraph VM1["VM1: DNS + DHCP + Webmin (192.168.23.130)"]
+    subgraph VM1["VM1: DNS + DHCP + Webmin (192.168.23.38)"]
         BIND["BIND9 (named)\nUDP/TCP 53"]
         DHCP["ISC DHCP Server\nUDP 67 (ens33)"]
         WEB["Webmin UI\nHTTPS 10000"]
     end
 
-    subgraph VM2["VM2: Web Server (192.168.23.129)"]
+    subgraph VM2["VM2: Web Server (192.168.23.37)"]
         NGINX["Nginx\nTCP 80\n(MAC: 00:0c:29:5b:2a:19)"]
     end
 
-    subgraph VM3["VM3: Client thuần (DHCP động / .128)"]
+    subgraph VM3["VM3: Client thuần (DHCP động / .36)"]
         CLI["curl / Browser\n(systemd-resolved)"]
     end
 
     CLI -- "1. DHCP Discover/Ack\n(Option 6 & 15)" --> DHCP
     CLI -- "2. DNS Query\n(labdns.arch / labdns2.arch)" --> BIND
     CLI -- "3. HTTP GET\nHost: labdns.arch" --> NGINX
-    NGINX -. "DHCP Reservation (.129)" .-> DHCP
+    NGINX -. "DHCP Reservation (.37)" .-> DHCP
     BIND -- "Forward Internet DNS" --> EXT
     EXT -. "qua Gateway" .- GW
     ADM -- "Quản trị DNS & DHCP" --> WEB
@@ -55,17 +55,17 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     participant C as VM3 Client (không cấu hình tay)
-    participant D as VM1 DHCP + BIND9 (192.168.23.130)
-    participant W as VM2 Nginx (192.168.23.129)
+    participant D as VM1 DHCP + BIND9 (192.168.23.38)
+    participant W as VM2 Nginx (192.168.23.37)
     participant U as Upstream DNS (1.1.1.1 / 8.8.8.8)
 
     Note over C,D: Giai đoạn 1: Tự động nhận cấu hình mạng (DHCP)
     C->>D: DHCP Discover (broadcast UDP 67)
-    D-->>C: DHCP Offer / Ack (IP, GW .2, DNS .130, Domain labdns.arch)
+    D-->>C: DHCP Offer / Ack (IP, GW .2, DNS .38, Domain labdns.arch)
 
     Note over C,D: Giai đoạn 2: Phân giải tên miền (DNS)
     C->>D: Query A labdns.arch? (UDP/53)
-    D-->>C: Answer: 192.168.23.129 (từ zone nội bộ)
+    D-->>C: Answer: 192.168.23.37 (từ zone nội bộ)
     opt Truy vấn tên miền Internet (vd: google.com)
         C->>D: Query A google.com?
         D->>U: Forward query
@@ -85,15 +85,15 @@ sequenceDiagram
 | Thành phần | IP / Dải IP | MAC / Interface | Dịch vụ chính | Cổng sử dụng | Vai trò |
 | --- | --- | --- | --- | --- | --- |
 | **VMware `VMnet8` Gateway** | `192.168.23.2/24` | — | NAT Gateway *(đã tắt DHCP)* | — | Định tuyến ra Internet cho cả 3 VM |
-| **VM1 — Server hạ tầng** | `192.168.23.130/24` *(tĩnh)* | `ens33` (Ubuntu 24.04.4 LTS, 1 vCPU, 1.9 GiB RAM) | `named` (BIND9), `isc-dhcp-server`, `webmin` | `53/tcp,udp`, `67/udp`, `10000/tcp`, `22/tcp` | DNS nội bộ + forwarder, DHCP Server, giao diện quản trị Webmin |
-| **VM2 — Web Server** | `192.168.23.129/24` *(DHCP Reservation)* | `00:0c:29:5b:2a:19` (`ens33`, `dhcp4: true`) | `nginx` *(có sẵn `docker0`)* | `80/tcp` | Phục vụ web `labdns.arch` / `labdns2.arch` (hoặc làm Reverse Proxy/LB) |
-| **VM3 — Client thuần** | `.128` ban đầu / pool `.150–.200` | `ens33` (`dhcp4: true`) | `systemd-resolved`, `curl`/browser | — | Giả lập thiết bị người dùng mới vào mạng (zero config) |
+| **VM1 — Server hạ tầng** | `192.168.23.38/24` *(tĩnh)* | `ens33` (Ubuntu 24.04.4 LTS, 1 vCPU, 1.9 GiB RAM) | `named` (BIND9), `isc-dhcp-server`, `webmin` | `53/tcp,udp`, `67/udp`, `10000/tcp`, `22/tcp` | DNS nội bộ + forwarder, DHCP Server, giao diện quản trị Webmin |
+| **VM2 — Web Server** | `192.168.23.37/24` *(DHCP Reservation)* | `00:0c:29:5b:2a:19` (`ens33`, `dhcp4: true`) | `nginx` *(có sẵn `docker0`)* | `80/tcp` | Phục vụ web `labdns.arch` / `labdns2.arch` (hoặc làm Reverse Proxy/LB) |
+| **VM3 — Client thuần** | `.36` ban đầu / pool `.150–.200` | `ens33` (`dhcp4: true`) | `systemd-resolved`, `curl`/browser | — | Giả lập thiết bị người dùng mới vào mạng (zero config) |
 
 ---
 
-## 4. Thông số cấu hình & Trạng thái thực tế đã xác minh trên `.130`
+## 4. Thông số cấu hình & Trạng thái thực tế đã xác minh trên `.38`
 
-### 4.1. Trạng thái dịch vụ & cổng lắng nghe trên VM1 (`.130`)
+### 4.1. Trạng thái dịch vụ & cổng lắng nghe trên VM1 (`.38`)
 
 > [!IMPORTANT]
 > **Trạng thái hiện tại (sau khi chạy `cleanup.sh` để sẵn sàng dựng lại từ đầu):**
@@ -101,9 +101,9 @@ sequenceDiagram
 
 | Dịch vụ | Hiện tại (sau cleanup) | Khi lab đang chạy |
 | --- | --- | --- |
-| `named` (BIND9) | `inactive` | `active` — lắng nghe `127.0.0.1:53` & `192.168.23.130:53` (`tcp`/`udp`), chế độ IPv4 (`-4`) |
+| `named` (BIND9) | `inactive` | `active` — lắng nghe `127.0.0.1:53` & `192.168.23.38:53` (`tcp`/`udp`), chế độ IPv4 (`-4`) |
 | `isc-dhcp-server` | `inactive` | `active` — lắng nghe `0.0.0.0:67/udp` trên interface `ens33` |
-| `webmin` | `inactive` | `active` — lắng nghe `*:10000` (`https://192.168.23.130:10000`) |
+| `webmin` | `inactive` | `active` — lắng nghe `*:10000` (`https://192.168.23.38:10000`) |
 | `systemd-resolved` | `active` (stub `127.0.0.53/54`) | `active` với `DNSStubListener=no`; `/etc/resolv.conf` trỏ về `127.0.0.1` *(không gắn `search` cứng)* |
 
 ### 4.2. Chi tiết BIND9 (`/etc/bind/`)
@@ -114,9 +114,9 @@ sequenceDiagram
 
 | Zone | File cấu hình thực tế | Bản ghi đang hoạt động | Kết quả `dig @127.0.0.1` |
 | --- | --- | --- | --- |
-| `labdns.arch` | `/etc/bind/zones/db.labdns.arch` | `ns1` → `.130`, `@` → `.129` *(xem cảnh báo dọn dẹp bên dưới)* | `labdns.arch` → `192.168.23.129`<br>`ns1.labdns.arch` → `192.168.23.130` |
-| `labdns2.arch` | `/var/lib/bind/labdns2.arch.hosts` *(tạo qua Webmin)* | `ns1` → `.130`, `@` → `.129`, `www` → `CNAME labdns2.arch.` | `labdns2.arch` → `192.168.23.129` |
-| `23.168.192.in-addr.arpa` | `/etc/bind/zones/db.192.168.23` | `130` → `ns1.labdns.arch.`, `129` → `labdns.arch.` | PTR `.130` → `ns1.labdns.arch.`<br>PTR `.129` → `labdns.arch.` |
+| `labdns.arch` | `/etc/bind/zones/db.labdns.arch` | `ns1` → `.38`, `@` → `.37` *(xem cảnh báo dọn dẹp bên dưới)* | `labdns.arch` → `192.168.23.37`<br>`ns1.labdns.arch` → `192.168.23.38` |
+| `labdns2.arch` | `/var/lib/bind/labdns2.arch.hosts` *(tạo qua Webmin)* | `ns1` → `.38`, `@` → `.37`, `www` → `CNAME labdns2.arch.` | `labdns2.arch` → `192.168.23.37` |
+| `23.168.192.in-addr.arpa` | `/etc/bind/zones/db.192.168.23` | `38` → `ns1.labdns.arch.`, `37` → `labdns.arch.` | PTR `.38` → `ns1.labdns.arch.`<br>PTR `.37` → `labdns.arch.` |
 
 > [!WARNING]
 > **Điểm lệch nhỏ trên file thực tế `/etc/bind/zones/db.labdns.arch`:**
@@ -127,14 +127,14 @@ sequenceDiagram
 ### 4.3. Chi tiết DHCP Server (`/etc/dhcp/dhcpd.conf`)
 
 - `authoritative;` trên subnet `192.168.23.0/24` (interface `ens33`)
-- Pool cấp động: **`192.168.23.150` – `192.168.23.200`** (chừa `.128`, `.129`, `.130`)
+- Pool cấp động: **`192.168.23.150` – `192.168.23.200`** (chừa `.36`, `.37`, `.38`)
 - Lease time: mặc định `3600s` (1 giờ), tối đa `86400s` (24 giờ)
 - `option routers`: `192.168.23.2`
-- `option domain-name-servers` **(Option 6)**: `192.168.23.130`
+- `option domain-name-servers` **(Option 6)**: `192.168.23.38`
 - `option domain-name` **(Option 15)**: `"labdns.arch"`
-- Static reservation cho Nginx VM2: MAC `00:0c:29:5b:2a:19` → `192.168.23.129`
+- Static reservation cho Nginx VM2: MAC `00:0c:29:5b:2a:19` → `192.168.23.37`
 
-### 4.4. Quy tắc Firewall (UFW) trên `.130`
+### 4.4. Quy tắc Firewall (UFW) trên `.38`
 
 | Rule | Mục đích |
 | --- | --- |
@@ -173,71 +173,71 @@ DNS-lab/
 | Bước | Chạy trên máy nào | Hành động / Lệnh |
 | --- | --- | --- |
 | **1** | **Máy host VMware** (Windows/Linux/macOS) | Mở *Virtual Network Editor* → chọn `VMnet8` → bỏ tích *"Use local DHCP service to distribute IP address to VMs"* → Apply/OK |
-| **2** | **VM1 (`192.168.23.130`)** — DNS + DHCP + Webmin | Cài BIND9, DHCP Server và Webmin (xem 3 lệnh bên dưới) |
-| **3** | **VM2 (`192.168.23.129`)** — Nginx Web Server | Đảm bảo `dhcp4: true`, cài và bật Nginx (xem lệnh bên dưới) |
-| **4** | **VM3 (Client động / `.128`)** | Đảm bảo `dhcp4: true`, xin lại DHCP và truy cập `http://labdns.arch` |
+| **2** | **VM1 (`192.168.23.38`)** — DNS + DHCP + Webmin | Cài BIND9, DHCP Server và Webmin (xem 3 lệnh bên dưới) |
+| **3** | **VM2 (`192.168.23.37`)** — Nginx Web Server | Đảm bảo `dhcp4: true`, cài và bật Nginx (xem lệnh bên dưới) |
+| **4** | **VM3 (Client động / `.36`)** | Đảm bảo `dhcp4: true`, xin lại DHCP và truy cập `http://labdns.arch` |
 
 ```bash
-# [Chạy trên VM1 — 192.168.23.130]
+# [Chạy trên VM1 — 192.168.23.38]
 sudo bash /home/dtkien5/Bash-lab/DNS-lab/install.sh
 sudo bash /home/dtkien5/Bash-lab/DNS-lab/setup-dhcp.sh
 sudo bash /home/dtkien5/Bash-lab/DNS-lab/setup-webmin.sh
 ```
 
 ```bash
-# [Chạy trên VM2 — 192.168.23.129]
+# [Chạy trên VM2 — 192.168.23.37]
 sudo apt update && sudo apt install -y nginx
 sudo systemctl enable --now nginx
 ```
 
 ```bash
-# [Chạy trên VM3 — Client động / .128]
+# [Chạy trên VM3 — Client động / .36]
 sudo dhclient -r ens33 && sudo dhclient ens33    # hoặc reboot VM / sudo networkctl renew ens33
 curl http://labdns.arch
 ```
 
 > [!TIP]
-> **Làm sao để các VM tự nhận `.130` làm DHCP server?**
-> Client không cấu hình trỏ tay về `.130` — nó gửi broadcast `DHCP Discover` ra mạng `VMnet8`. Chỉ cần: (1) tất cả VM nối cùng **`VMnet8` (NAT)**, (2) đã **tắt DHCP mặc định của VMware** trên `VMnet8`, (3) `isc-dhcp-server` đang chạy trên **VM1 (`.130`)**, và (4) renew lại DHCP trên **VM2/VM3** (xác minh trên VM1 bằng `sudo journalctl -u isc-dhcp-server -n 20 --no-pager` hoặc `sudo cat /var/lib/dhcp/dhcpd.leases`).
+> **Làm sao để các VM tự nhận `.38` làm DHCP server?**
+> Client không cấu hình trỏ tay về `.38` — nó gửi broadcast `DHCP Discover` ra mạng `VMnet8`. Chỉ cần: (1) tất cả VM nối cùng **`VMnet8` (NAT)**, (2) đã **tắt DHCP mặc định của VMware** trên `VMnet8`, (3) `isc-dhcp-server` đang chạy trên **VM1 (`.38`)**, và (4) renew lại DHCP trên **VM2/VM3** (xác minh trên VM1 bằng `sudo journalctl -u isc-dhcp-server -n 20 --no-pager` hoặc `sudo cat /var/lib/dhcp/dhcpd.leases`).
 
 **Bảng tra cứu nhanh: script/cấu hình nào chạy hoặc nằm ở đâu?**
 
 | Thành phần | Chạy / đặt trên máy | Lưu ý |
 | --- | --- | --- |
-| `install.sh`, `setup-dhcp.sh`, `setup-webmin.sh` | **VM1 (`192.168.23.130`)** | Cần quyền `sudo` |
-| `fix-labdns-zone.sh`, `cleanup.sh` | **VM1 (`192.168.23.130`)** | Cần quyền `sudo` |
-| `configs/*` (6 file config) | **VM1 (`192.168.23.130`)** | Tự động copy vào `/etc/bind`, `/etc/dhcp`, `/etc/systemd/resolved.conf.d` |
-| Trình duyệt quản trị Webmin | **Máy bất kỳ trong LAN** (`192.168.23.0/24`) hoặc **Host** | Truy cập `https://192.168.23.130:10000` |
-| Nginx (cổng `80/tcp`) | **VM2 (`192.168.23.129`)** | Nhận cố định IP `.129` từ DHCP trên VM1 |
-| `curl` / `dig` kiểm thử người dùng cuối | **VM3 (Client động / `.128`)** | Không sửa `/etc/hosts` hay `/etc/resolv.conf` |
+| `install.sh`, `setup-dhcp.sh`, `setup-webmin.sh` | **VM1 (`192.168.23.38`)** | Cần quyền `sudo` |
+| `fix-labdns-zone.sh`, `cleanup.sh` | **VM1 (`192.168.23.38`)** | Cần quyền `sudo` |
+| `configs/*` (6 file config) | **VM1 (`192.168.23.38`)** | Tự động copy vào `/etc/bind`, `/etc/dhcp`, `/etc/systemd/resolved.conf.d` |
+| Trình duyệt quản trị Webmin | **Máy bất kỳ trong LAN** (`192.168.23.0/24`) hoặc **Host** | Truy cập `https://192.168.23.38:10000` |
+| Nginx (cổng `80/tcp`) | **VM2 (`192.168.23.37`)** | Nhận cố định IP `.37` từ DHCP trên VM1 |
+| `curl` / `dig` kiểm thử người dùng cuối | **VM3 (Client động / `.36`)** | Không sửa `/etc/hosts` hay `/etc/resolv.conf` |
 
 ---
 
 ## 6. Vận hành & Quản trị thường gặp
 
 ### 6.1. Thêm domain mới (vd: `coroot.arch`) hoặc subdomain qua Webmin
-- **Truy cập Webmin:** `https://192.168.23.130:10000` → đăng nhập user Linux có quyền `sudo` (vd: `dtkien5`).
+- **Truy cập Webmin:** `https://192.168.23.38:10000` → đăng nhập user Linux có quyền `sudo` (vd: `dtkien5`).
 - **Thêm subdomain** (vd: `api.labdns.arch`):
-  **Servers → BIND DNS Server →** chọn zone `labdns.arch` → **IPv4 Address** → *Name:* `api`, *Address:* `192.168.23.129` → **Create** → bấm icon **Apply Configuration** (`↻`) góc trên bên phải.
+  **Servers → BIND DNS Server →** chọn zone `labdns.arch` → **IPv4 Address** → *Name:* `api`, *Address:* `192.168.23.37` → **Create** → bấm icon **Apply Configuration** (`↻`) góc trên bên phải.
 - **Tạo domain hoàn toàn mới** (vd: `coroot.arch`):
-  **Servers → BIND DNS Server → Create master zone** → điền `coroot.arch`, master server `ns1.coroot.arch`, email `admin@coroot.arch` → thêm `IPv4 Address` cho `ns1` (`.130`) và tên trống `@` (IP server đích) → bấm **Apply Configuration** (`↻`).
+  **Servers → BIND DNS Server → Create master zone** → điền `coroot.arch`, master server `ns1.coroot.arch`, email `admin@coroot.arch` → thêm `IPv4 Address` cho `ns1` (`.38`) và tên trống `@` (IP server đích) → bấm **Apply Configuration** (`↻`).
 - **Đổi tên một domain** (không sửa trực tiếp tên zone cũ): tạo zone mới → thêm bản ghi → **Return to zone list** → mở zone cũ → **Delete Zone** → **Apply Configuration** (`↻`). *(Nếu muốn đổi cả search domain phát xuống client thì sửa thêm `option domain-name` trong **Servers → DHCP Server**.)*
 
 > [!TIP]
-> Không cần sửa bất kỳ cấu hình nào trên DHCP hay máy client khi thêm domain mới — mọi client đã dùng DNS `192.168.23.130` sẽ tự phân giải được ngay sau khi Apply.
+> Không cần sửa bất kỳ cấu hình nào trên DHCP hay máy client khi thêm domain mới — mọi client đã dùng DNS `192.168.23.38` sẽ tự phân giải được ngay sau khi Apply.
 
 ### 6.2. Kết hợp với Nginx Reverse Proxy / Load Balancer
-Khi có nhiều backend service, **mọi domain web** (`labdns.arch`, `coroot.arch`, `api.labdns.arch`…) đều trỏ bản ghi `A` về **duy nhất IP của Nginx LB (`.129`)**. Nginx dựa vào HTTP header `Host` (`server_name`) để định tuyến (`proxy_pass`) tới từng `upstream` backend:
+Khi có nhiều backend service, **mọi domain web** (`labdns.arch`, `coroot.arch`, `api.labdns.arch`…) đều trỏ bản ghi `A` về **duy nhất IP của Nginx LB (`.37`)**. Nginx dựa vào HTTP header `Host` (`server_name`) để định tuyến (`proxy_pass`) tới từng `upstream` backend:
 - Thêm/bớt backend không phải sửa DNS và không dính TTL cache.
 - Dễ tập trung chứng chỉ SSL/TLS tại một điểm duy nhất.
 
-### 6.3. So sánh cấu hình IP trên máy client (`.128`)
+### 6.3. So sánh cấu hình IP trên máy client (`.36`)
 
 | Phương án | Hành vi với DNS nội bộ | Khi nào dùng |
 | --- | --- | --- |
-| **DHCP động** (`dhcp4: true`) | Tự nhận DNS `.130` & `search labdns.arch` qua Option 6 & 15 | Máy người dùng / client kiểm thử |
-| **DHCP Static Reservation** (`dhcp4: true` + ghim MAC trên `.130`) | Giữ IP cố định **và** vẫn tự nhận DNS/domain từ DHCP | Máy server nội bộ (như Nginx `.129`) |
-| **IP tĩnh thủ công** (`dhcp4: false` trong Netplan) | **Không** nhận DHCP — bắt buộc tự khai báo `nameservers: { addresses: [192.168.23.130], search: [labdns.arch] }` | Server hạ tầng lõi (như DNS/DHCP `.130`) |
+| **DHCP động** (`dhcp4: true`) | Tự nhận DNS `.38` & `search labdns.arch` qua Option 6 & 15 | Máy người dùng / client kiểm thử |
+| **DHCP Static Reservation** (`dhcp4: true` + ghim MAC trên `.38`) | Giữ IP cố định **và** vẫn tự nhận DNS/domain từ DHCP | Máy server nội bộ (như Nginx `.37`) |
+| **IP tĩnh thủ công** (`dhcp4: false` trong Netplan) | **Không** nhận DHCP — bắt buộc tự khai báo `nameservers: { addresses: [192.168.23.38], search: [labdns.arch] }` | Server hạ tầng lõi (như DNS/DHCP `.38`) |
 
 *(Lưu ý: IP tĩnh thủ công phải nằm ngoài dải pool động `.150–.200` để tránh trùng IP.)*
 
@@ -247,7 +247,7 @@ Khi có nhiều backend service, **mọi domain web** (`labdns.arch`, `coroot.ar
 
 ```bash
 # ==========================================================
-# [Chạy trên VM1 — 192.168.23.130] Theo dõi & kiểm tra cú pháp
+# [Chạy trên VM1 — 192.168.23.38] Theo dõi & kiểm tra cú pháp
 # ==========================================================
 sudo tail -f /var/log/named/query.log
 
@@ -259,40 +259,40 @@ sudo dhcpd -t -cf /etc/dhcp/dhcpd.conf
 
 ```bash
 # ==========================================================
-# [Chạy trên VM2 — 192.168.23.129] Kiểm tra Nginx & IP reservation
+# [Chạy trên VM2 — 192.168.23.37] Kiểm tra Nginx & IP reservation
 # ==========================================================
-ip -4 addr show ens33            # kỳ vọng giữ đúng 192.168.23.129/24
+ip -4 addr show ens33            # kỳ vọng giữ đúng 192.168.23.37/24
 sudo systemctl status nginx      # active (running)
 curl -I http://127.0.0.1         # HTTP/1.1 200 OK
 ```
 
 ```bash
 # ==========================================================
-# [Chạy trên VM3 — Client động / .128] Kiểm tra DHCP & DNS
+# [Chạy trên VM3 — Client động / .36] Kiểm tra DHCP & DNS
 # ==========================================================
-resolvectl status                # DNS Servers: 192.168.23.130, DNS Domain: labdns.arch
-dig labdns.arch +short           # 192.168.23.129
-dig labdns2.arch +short          # 192.168.23.129
-dig -x 192.168.23.130 +short     # ns1.labdns.arch.
+resolvectl status                # DNS Servers: 192.168.23.38, DNS Domain: labdns.arch
+dig labdns.arch +short           # 192.168.23.37
+dig labdns2.arch +short          # 192.168.23.37
+dig -x 192.168.23.38 +short     # ns1.labdns.arch.
 dig google.com +short            # kiểm tra forward Internet
 curl http://labdns.arch          # Welcome to nginx!
 ```
 
 **Kết quả nghiệm thu đã đạt:**
-- `curl http://labdns.arch` trên VM client (không sửa `/etc/hosts` hay `/etc/resolv.conf`) trả về trang `Welcome to nginx!` từ `.129`.
-- `/etc/resolv.conf` trên client tự động hiển thị `search labdns.arch` do DHCP `.130` cấp xuống.
-- BIND9 phân giải chính xác `labdns.arch`, `labdns2.arch`, PTR ngược (`.129`, `.130`) và forward thành công domain Internet (`google.com` → `142.250.198.206`).
-- Webmin hoạt động trên `https://192.168.23.130:10000` và đã tạo thành công zone `labdns2.arch`.
+- `curl http://labdns.arch` trên VM client (không sửa `/etc/hosts` hay `/etc/resolv.conf`) trả về trang `Welcome to nginx!` từ `.37`.
+- `/etc/resolv.conf` trên client tự động hiển thị `search labdns.arch` do DHCP `.38` cấp xuống.
+- BIND9 phân giải chính xác `labdns.arch`, `labdns2.arch`, PTR ngược (`.37`, `.38`) và forward thành công domain Internet (`google.com` → `142.250.198.206`).
+- Webmin hoạt động trên `https://192.168.23.38:10000` và đã tạo thành công zone `labdns2.arch`.
 
 ---
 
 ## 8. Toàn bộ mã nguồn các Bash Script
 
 > [!IMPORTANT]
-> **Tất cả 5 script bên dưới đều chạy trên VM1 (`192.168.23.130`) bằng quyền `sudo`** (không chạy trên VM2 `.129` hay VM3 Client). Riêng bước bật/tắt DHCP mặc định làm trên **Máy host VMware**, và bước renew DHCP làm trên **VM2 & VM3**.
+> **Tất cả 5 script bên dưới đều chạy trên VM1 (`192.168.23.38`) bằng quyền `sudo`** (không chạy trên VM2 `.37` hay VM3 Client). Riêng bước bật/tắt DHCP mặc định làm trên **Máy host VMware**, và bước renew DHCP làm trên **VM2 & VM3**.
 
 ### 8.1. `install.sh` — Cài đặt BIND9 cơ bản (không tạo zone riêng), tắt `DNSStubListener` & cấu hình UFW
-- **Chạy trên:** **VM1 (`192.168.23.130`)**
+- **Chạy trên:** **VM1 (`192.168.23.38`)**
 - **Lệnh:** `sudo bash install.sh`
 
 ```bash
@@ -303,7 +303,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${SCRIPT_DIR}/configs"
 BACKUP_DIR="/var/backups/bind9-setup-$(date +%Y%m%d-%H%M%S)"
 LAN_SUBNET="192.168.23.0/24"
-SERVER_IP="192.168.23.130"
+SERVER_IP="192.168.23.38"
 
 if [[ "${EUID}" -ne 0 ]]; then
     echo "Lỗi: Vui lòng chạy script này với quyền sudo:"
@@ -396,7 +396,7 @@ EOF
 ```
 
 ### 8.2. `setup-dhcp.sh` — Cài đặt ISC DHCP Server (tách riêng, không đụng zone BIND9)
-- **Chạy trên:** **VM1 (`192.168.23.130`)** *(sau khi đã tắt DHCP của `VMnet8` trên **Máy host VMware**)*
+- **Chạy trên:** **VM1 (`192.168.23.38`)** *(sau khi đã tắt DHCP của `VMnet8` trên **Máy host VMware**)*
 - **Lệnh:** `sudo bash setup-dhcp.sh`
 
 ```bash
@@ -437,23 +437,23 @@ systemctl --no-pager --lines=5 status isc-dhcp-server
 cat <<'EOF'
 
 Hoàn tất cài đặt DHCP Server!
-- DHCP đã cấp DNS Server (Option 6) = 192.168.23.130 và ghim IP .129 cho MAC 00:0c:29:5b:2a:19.
+- DHCP đã cấp DNS Server (Option 6) = 192.168.23.38 và ghim IP .37 cho MAC 00:0c:29:5b:2a:19.
 - Không đụng tới zone BIND9 — bạn tự tạo/quản lý domain trên Webmin (Servers -> BIND DNS Server).
 - Đảm bảo bạn ĐÃ TẮT DHCP mặc định của VMware trên VMnet8 (Virtual Network Editor).
-- Trên các VM client (.128, .129): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" (hoặc reboot).
+- Trên các VM client (.36, .37): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" (hoặc reboot).
 EOF
 ```
 
 ### 8.3. `setup-webmin.sh` — Cài đặt Webmin & mở cổng `10000/tcp` cho LAN
-- **Chạy trên:** **VM1 (`192.168.23.130`)**
-- **Lệnh:** `sudo bash setup-webmin.sh` *(sau đó mở trình duyệt trên **máy LAN/Host** truy cập `https://192.168.23.130:10000`)*
+- **Chạy trên:** **VM1 (`192.168.23.38`)**
+- **Lệnh:** `sudo bash setup-webmin.sh` *(sau đó mở trình duyệt trên **máy LAN/Host** truy cập `https://192.168.23.38:10000`)*
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
 LAN_SUBNET="192.168.23.0/24"
-SERVER_IP="192.168.23.130"
+SERVER_IP="192.168.23.38"
 REPO_SCRIPT="/tmp/webmin-setup-repo.sh"
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -491,9 +491,9 @@ EOF
 ```
 
 ### 8.4. `fix-labdns-zone.sh` — Dọn dẹp 3 dòng lệch trong `db.labdns.arch` (và tùy chọn xóa `labdns2.arch`)
-- **Chạy trên:** **VM1 (`192.168.23.130`)**
+- **Chạy trên:** **VM1 (`192.168.23.38`)**
 
-Cách dùng (**trên VM1 — `192.168.23.130`**):
+Cách dùng (**trên VM1 — `192.168.23.38`**):
 - Chỉ sửa lại `db.labdns.arch` (giữ `labdns2.arch`): `sudo bash fix-labdns-zone.sh`
 - Sửa `db.labdns.arch` và xóa luôn zone `labdns2.arch`: `sudo bash fix-labdns-zone.sh --remove-labdns2`
 
@@ -520,7 +520,7 @@ Cách dùng: sudo bash $0 [--remove-labdns2]
 Mặc định:
   - Sao lưu ${ZONE_FILE} vào /var/backups/bind9-fix-<timestamp>/
   - Sửa lại SOA, NS và www CNAME trong db.labdns.arch về đúng labdns.arch.
-  - Tăng Serial lên 2026123006 (cao hơn 2026123005 hiện tại trên .130)
+  - Tăng Serial lên 2026123006 (cao hơn 2026123005 hiện tại trên .38)
   - Kiểm tra cú pháp bằng named-checkconf / named-checkzone và rndc reload
 
 Tùy chọn:
@@ -561,11 +561,11 @@ $TTL    86400
 ; Nameserver chính
 @       IN      NS      ns1.labdns.arch.
 
-; DNS + DHCP Server (.130)
-ns1     IN      A       192.168.23.130
+; DNS + DHCP Server (.38)
+ns1     IN      A       192.168.23.38
 
-; Nginx Web Server (.129)
-@       IN      A       192.168.23.129
+; Nginx Web Server (.37)
+@       IN      A       192.168.23.37
 www     IN      CNAME   labdns.arch.
 EOF
 chown root:bind "${ZONE_FILE}"
@@ -609,9 +609,9 @@ echo "Hoàn tất! Bản sao lưu nằm tại: ${BACKUP_DIR}"
 ```
 
 ### 8.5. `cleanup.sh` — Rollback / Dọn dẹp toàn bộ bài lab
-- **Chạy trên:** **VM1 (`192.168.23.130`)**
+- **Chạy trên:** **VM1 (`192.168.23.38`)**
 
-Cách dùng (**trên VM1 — `192.168.23.130`**):
+Cách dùng (**trên VM1 — `192.168.23.38`**):
 - Rollback an toàn (dừng dịch vụ, khôi phục `systemd-resolved` + `/etc/resolv.conf`, gỡ rule UFW của lab nhưng **giữ nguyên SSH `22/tcp`**, giữ nguyên gói đã cài và backup):
   `sudo bash cleanup.sh`
 - Gỡ sạch cả gói `bind9`, `isc-dhcp-server`, `webmin` và dữ liệu zone/log:
@@ -619,7 +619,7 @@ Cách dùng (**trên VM1 — `192.168.23.130`**):
 
 Sau khi chạy xong `cleanup.sh`, nếu muốn quay về mạng NAT mặc định:
 - **Trên Máy host VMware:** *Virtual Network Editor* → `VMnet8` → tích lại *"Use local DHCP service to distribute IP address to VMs"*.
-- **Trên VM2 (`192.168.23.129`) và VM3 (Client / `.128`):** chạy `sudo dhclient -r ens33 && sudo dhclient ens33` (hoặc reboot VM).
+- **Trên VM2 (`192.168.23.37`) và VM3 (Client / `.36`):** chạy `sudo dhclient -r ens33 && sudo dhclient ens33` (hoặc reboot VM).
 
 ```bash
 #!/usr/bin/env bash
@@ -709,7 +709,7 @@ cat <<'EOF'
 Hoàn tất dọn dẹp!
 Lưu ý trên máy host VMware (nếu muốn quay về mạng NAT mặc định):
   - Virtual Network Editor -> VMnet8 -> tích lại "Use local DHCP service to distribute IP address to VMs".
-  - Trên các VM client (.128, .129): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" hoặc reboot.
+  - Trên các VM client (.36, .37): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" hoặc reboot.
 EOF
 ```
 
@@ -718,9 +718,9 @@ EOF
 ## 9. Toàn bộ nội dung 6 file cấu hình đi kèm (`configs/`)
 
 > [!NOTE]
-> Cả 6 file cấu hình bên dưới đều được đặt và triển khai trên **VM1 (`192.168.23.130`)** (không cần chép sang VM2 hay VM3).
+> Cả 6 file cấu hình bên dưới đều được đặt và triển khai trên **VM1 (`192.168.23.38`)** (không cần chép sang VM2 hay VM3).
 
-### 9.1. `configs/named.conf.options` → `/etc/bind/named.conf.options` (VM1 `.130`)
+### 9.1. `configs/named.conf.options` → `/etc/bind/named.conf.options` (VM1 `.38`)
 
 ```text
 acl "lan_clients" {
@@ -732,7 +732,7 @@ options {
     directory "/var/cache/bind";
 
     // Lắng nghe trên localhost và IP LAN của server
-    listen-on port 53 { 127.0.0.1; 192.168.23.130; };
+    listen-on port 53 { 127.0.0.1; 192.168.23.38; };
     listen-on-v6 { none; };
 
     // Cho phép truy vấn & đệ quy chỉ từ mạng LAN và localhost
@@ -783,7 +783,7 @@ logging {
 };
 ```
 
-### 9.2. `configs/named.conf.local` → `/etc/bind/named.conf.local` (VM1 `.130`)
+### 9.2. `configs/named.conf.local` → `/etc/bind/named.conf.local` (VM1 `.38`)
 
 ```text
 // File trống có chủ đích — bạn sẽ tự thêm zone/domain bằng Webmin
@@ -804,11 +804,11 @@ $TTL    86400
 ; Nameserver chính
 @       IN      NS      ns1.labdns.arch.
 
-; DNS + DHCP Server (.130)
-ns1     IN      A       192.168.23.130
+; DNS + DHCP Server (.38)
+ns1     IN      A       192.168.23.38
 
-; Nginx Web Server (.129)
-@       IN      A       192.168.23.129
+; Nginx Web Server (.37)
+@       IN      A       192.168.23.37
 www     IN      CNAME   labdns.arch.
 ```
 
@@ -827,11 +827,11 @@ $TTL    86400
 @       IN      NS      ns1.labdns.arch.
 
 ; Bản ghi PTR
-130     IN      PTR     ns1.labdns.arch.
-129     IN      PTR     labdns.arch.
+38      IN      PTR     ns1.labdns.arch.
+37      IN      PTR     labdns.arch.
 ```
 
-### 9.5. `configs/dhcpd.conf` → `/etc/dhcp/dhcpd.conf` (VM1 `.130`)
+### 9.5. `configs/dhcpd.conf` → `/etc/dhcp/dhcpd.conf` (VM1 `.38`)
 
 ```text
 # Cấu hình ISC DHCP Server cho mạng lab 192.168.23.0/24
@@ -840,28 +840,28 @@ max-lease-time 86400;
 authoritative;
 
 subnet 192.168.23.0 netmask 255.255.255.0 {
-    # Dải IP cấp động cho client (chừa .128, .129, .130 để tránh xung đột)
+    # Dải IP cấp động cho client (chừa .36, .37, .38 để tránh xung đột)
     range 192.168.23.150 192.168.23.200;
 
     option subnet-mask 255.255.255.0;
     option broadcast-address 192.168.23.255;
     option routers 192.168.23.2;
 
-    # Option 6: tự động phát DNS server về VM1 (.130)
-    option domain-name-servers 192.168.23.130;
+    # Option 6: tự động phát DNS server về VM1 (.38)
+    option domain-name-servers 192.168.23.38;
 
     # Option 15 (tùy chọn): bỏ comment và điền domain sau khi bạn tạo zone trên Webmin
     # option domain-name "labdns.arch";
 }
 
-# Ghim cố định IP .129 cho máy chủ Nginx (.129)
+# Ghim cố định IP .37 cho máy chủ Nginx (.37)
 host nginx-server {
     hardware ethernet 00:0c:29:5b:2a:19;
-    fixed-address 192.168.23.129;
+    fixed-address 192.168.23.37;
 }
 ```
 
-### 9.6. `configs/99-disable-stub.conf` → `/etc/systemd/resolved.conf.d/99-disable-stub.conf` (VM1 `.130`)
+### 9.6. `configs/99-disable-stub.conf` → `/etc/systemd/resolved.conf.d/99-disable-stub.conf` (VM1 `.38`)
 
 ```ini
 [Resolve]

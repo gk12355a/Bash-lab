@@ -85,5 +85,5 @@ cat <<'EOF'
 Hoàn tất dọn dẹp!
 Lưu ý trên máy host VMware (nếu muốn quay về mạng NAT mặc định):
   - Virtual Network Editor -> VMnet8 -> tích lại "Use local DHCP service to distribute IP address to VMs".
-  - Trên các VM client (.128, .129): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" hoặc reboot.
+  - Trên các VM client (.36, .37): chạy "sudo dhclient -r ens33 && sudo dhclient ens33" hoặc reboot.
 EOF

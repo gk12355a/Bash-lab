@@ -7,7 +7,7 @@ options {
     directory "/var/cache/bind";
 
     // Lắng nghe trên localhost và IP LAN của server
-    listen-on port 53 { 127.0.0.1; 192.168.23.130; };
+    listen-on port 53 { 127.0.0.1; 192.168.23.38; };
     listen-on-v6 { none; };
 
     // Cho phép truy vấn & đệ quy chỉ từ mạng LAN và localhost

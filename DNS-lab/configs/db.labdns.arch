@@ -9,9 +9,9 @@ $TTL    86400
 ; Nameserver chính
 @       IN      NS      ns1.labdns.arch.
 
-; DNS + DHCP Server (.130)
-ns1     IN      A       192.168.23.130
+; DNS + DHCP Server (.38)
+ns1     IN      A       192.168.23.38
 
-; Nginx Web Server (.129)
-@       IN      A       192.168.23.129
+; Nginx Web Server (.37)
+@       IN      A       192.168.23.37
 www     IN      CNAME   labdns.arch.
