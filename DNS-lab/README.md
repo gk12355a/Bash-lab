@@ -1,64 +1,44 @@
-# Thiết lập BIND9 DNS Server cho mạng LAN (`labdns.arch`)
+# Lab DNS & DHCP Nội Bộ (`labdns.arch`)
 
-Thư mục này chứa bộ file cấu hình và script cài đặt tự động dựa trên thông số đã thống nhất:
+Hướng dẫn nhanh cho bộ script tại `/home/dtkien5/Bash-lab/DNS-lab`. Tài liệu kiến trúc chi tiết và **toàn bộ mã nguồn script/config** nằm trong [LAB-GUIDE.md](./LAB-GUIDE.md).
 
-| Hạng mục | Cấu hình |
-| --- | --- |
-| OS / Server | Ubuntu 24.04.4 LTS (`192.168.23.130/24`) |
-| Phần mềm | BIND9 (`named`), chế độ chỉ IPv4 (`-4`) |
-| Listen / ACL | `127.0.0.1`, `192.168.23.130` — chỉ cho phép `127.0.0.0/8` & `192.168.23.0/24` |
-| Forward Zone | `labdns.arch` (`/etc/bind/zones/db.labdns.arch`) |
-| Reverse Zone | `23.168.192.in-addr.arpa` (`/etc/bind/zones/db.192.168.23`) |
-| Bản ghi ban đầu | `ns1.labdns.arch` ↔ `192.168.23.130` (kèm mẫu comment) |
-| External DNS | Forward only tới `1.1.1.1`, `8.8.8.8` + `dnssec-validation auto` |
-| `systemd-resolved` | Tắt `DNSStubListener` qua drop-in, trỏ `/etc/resolv.conf` về `127.0.0.1` |
-| Firewall (UFW) | Mở `22/tcp` (SSH) + `53/tcp`, `53/udp` chỉ từ `192.168.23.0/24` |
-| Logging | Ghi query log vào `/var/log/named/query.log` (tự xoay vòng: 5 file × 10 MB) |
+## Mô hình 3 VM (`VMnet8` — `192.168.23.0/24`)
 
-## Cách chạy cài đặt
+| Máy | IP | Vai trò |
+| --- | --- | --- |
+| **Máy host VMware** | Gateway `192.168.23.2` | Tắt DHCP mặc định trên `VMnet8` |
+| **VM1** | `192.168.23.130` (tĩnh) | BIND9 (`named`), ISC DHCP Server (`isc-dhcp-server`), Webmin (`:10000`) |
+| **VM2** | `192.168.23.129` (DHCP reservation theo MAC `00:0c:29:5b:2a:19`) | Nginx Web Server (`labdns.arch`) |
+| **VM3** | DHCP động (pool `.150–.200`, ban đầu `.128`) | Client thuần — không sửa `/etc/hosts` hay `/etc/resolv.conf` |
 
-```bash
-cd /home/dtkien5/Bash-lab/DNS-lab
-sudo bash install.sh
-```
+## Thứ tự chạy nhanh
 
-Script tự động:
-1. Cài `bind9`, `bind9utils`, `dnsutils`, `ufw`.
-2. Sao lưu cấu hình cũ vào `/var/backups/bind9-setup-<timestamp>/`.
-3. Chép file cấu hình, tạo `/var/log/named/` đúng quyền AppArmor (`bind:bind`).
-4. Kiểm tra cú pháp bằng `named-checkconf` và `named-checkzone`.
-5. Tắt `DNSStubListener` của `systemd-resolved`, bật `named`, cập nhật `/etc/resolv.conf`.
-6. Cấu hình và bật UFW (mở SSH trước).
-7. Chạy `dig` kiểm tra phân giải xuôi, ngược và forward ra Internet.
-
-## Cách thêm bản ghi mới sau này
-
-1. Sửa `/etc/bind/zones/db.labdns.arch` (thêm bản ghi `A`/`CNAME`/...) và **tăng giá trị Serial** (ví dụ `2026123001` → `2026123002`).
-2. Nếu cần PTR, sửa tương tự trong `/etc/bind/zones/db.192.168.23` và **tăng Serial**.
-3. Kiểm tra và reload:
+1. **Trên Máy host VMware:** *Virtual Network Editor* → `VMnet8` → bỏ tích *"Use local DHCP service to distribute IP address to VMs"*.
+2. **Trên VM1 (`192.168.23.130`):**
    ```bash
-   sudo named-checkconf
-   sudo named-checkzone labdns.arch /etc/bind/zones/db.labdns.arch
-   sudo named-checkzone 23.168.192.in-addr.arpa /etc/bind/zones/db.192.168.23
-   sudo rndc reload
+   cd /home/dtkien5/Bash-lab/DNS-lab
+   sudo bash install.sh
+   sudo bash setup-dhcp.sh
+   sudo bash setup-webmin.sh
+   ```
+3. **Trên VM2 (`192.168.23.129`):**
+   ```bash
+   sudo apt update && sudo apt install -y nginx && sudo systemctl enable --now nginx
+   sudo dhclient -r ens33 && sudo dhclient ens33
+   ```
+4. **Trên VM3 (Client):**
+   ```bash
+   sudo dhclient -r ens33 && sudo dhclient ens33   # hoặc reboot VM
+   curl http://labdns.arch
    ```
 
-## Kiểm tra query log
+## Danh sách script (tất cả chạy trên **VM1 `192.168.23.130`**)
 
-```bash
-sudo tail -f /var/log/named/query.log
-```
-
-## Rollback (nếu cần khôi phục)
-
-```bash
-# Thay <BACKUP_DIR> bằng đường dẫn in ra khi chạy install.sh
-sudo systemctl disable --now named
-sudo rm -f /etc/systemd/resolved.conf.d/99-disable-stub.conf
-sudo systemctl restart systemd-resolved
-sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-```
-
-## Lưu ý về netplan
-
-Khi kiểm tra hệ thống, `resolvectl status` hiển thị `DNS Domain: 8.8.4.4` trên interface `ens33` (nhiều khả năng do gõ nhầm DNS phụ vào mục search domain trong `/etc/netplan/50-cloud-init.yaml`). Bạn nên kiểm tra lại bằng `sudo cat /etc/netplan/50-cloud-init.yaml` và chỉnh lại nếu cần thiết.
+| Script | Công dụng |
+| --- | --- |
+| `install.sh` | Cài BIND9 + UFW, tắt `DNSStubListener`, trỏ `/etc/resolv.conf` → `127.0.0.1` |
+| `setup-dhcp.sh` | Cài `isc-dhcp-server`, phát Option 6 (`192.168.23.130`) & Option 15 (`labdns.arch`), cập nhật zone trỏ `.129` |
+| `setup-webmin.sh` | Cài Webmin từ repo chính thức, mở UFW `10000/tcp` cho LAN (`https://192.168.23.130:10000`) |
+| `fix-labdns-zone.sh` | Sửa lỗi lệch `SOA`/`NS`/`CNAME` trong `db.labdns.arch` (thêm `--remove-labdns2` để xóa luôn `labdns2.arch`) |
+| `cleanup.sh` | Rollback an toàn dịch vụ/UFW/`systemd-resolved` (thêm `--purge-packages` để gỡ hẳn gói & dữ liệu) |
+| `dns-lab.sh` | File có sẵn từ trước trong thư mục (giữ nguyên) |

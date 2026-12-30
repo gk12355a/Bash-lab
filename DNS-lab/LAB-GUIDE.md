@@ -93,14 +93,18 @@ sequenceDiagram
 
 ## 4. Thông số cấu hình & Trạng thái thực tế đã xác minh trên `.130`
 
-### 4.1. Trạng thái dịch vụ & cổng lắng nghe
+### 4.1. Trạng thái dịch vụ & cổng lắng nghe trên VM1 (`.130`)
 
-| Dịch vụ | Trạng thái | Chi tiết |
+> [!IMPORTANT]
+> **Trạng thái hiện tại (sau khi chạy `cleanup.sh` để sẵn sàng dựng lại từ đầu):**
+> `named`, `isc-dhcp-server` và `webmin` đều đang `inactive` (đã dừng & tắt khởi động cùng hệ thống). `systemd-resolved` đã quay lại chiếm `127.0.0.53:53` / `127.0.0.54:53`, `/etc/resolv.conf` là symlink về `/run/systemd/resolve/stub-resolv.conf`, và UFW chỉ mở `22/tcp` (SSH). Các gói đã cài và backup `/var/backups/bind9-setup-20261230-025235` vẫn còn sẵn.
+
+| Dịch vụ | Hiện tại (sau cleanup) | Khi lab đang chạy |
 | --- | --- | --- |
-| `named` (BIND9) | `active` | Lắng nghe `127.0.0.1:53` & `192.168.23.130:53` (`tcp`/`udp`), chế độ IPv4 (`-4`) |
-| `isc-dhcp-server` | `active` | Lắng nghe `0.0.0.0:67/udp` trên interface `ens33` |
-| `webmin` | `active` | Lắng nghe `*:10000` (`https://192.168.23.130:10000`) |
-| `systemd-resolved` | `active` | Đã tắt `DNSStubListener=no` để nhường cổng `53`; `/etc/resolv.conf` trỏ về `127.0.0.1` (`search labdns.arch`) |
+| `named` (BIND9) | `inactive` | `active` — lắng nghe `127.0.0.1:53` & `192.168.23.130:53` (`tcp`/`udp`), chế độ IPv4 (`-4`) |
+| `isc-dhcp-server` | `inactive` | `active` — lắng nghe `0.0.0.0:67/udp` trên interface `ens33` |
+| `webmin` | `inactive` | `active` — lắng nghe `*:10000` (`https://192.168.23.130:10000`) |
+| `systemd-resolved` | `active` (stub `127.0.0.53/54`) | `active` với `DNSStubListener=no`; `/etc/resolv.conf` trỏ về `127.0.0.1` (`search labdns.arch`) |
 
 ### 4.2. Chi tiết BIND9 (`/etc/bind/`)
 
@@ -152,8 +156,9 @@ DNS-lab/
 ├── setup-webmin.sh            # Cài Webmin + mở UFW 10000/tcp
 ├── fix-labdns-zone.sh         # Sửa lỗi lệch SOA/NS/CNAME trong db.labdns.arch
 ├── cleanup.sh                 # Rollback/dọn dẹp toàn bộ bài lab
+├── dns-lab.sh                 # File có sẵn từ trước trong thư mục (giữ nguyên)
 ├── LAB-GUIDE.md               # Bản sao của tài liệu đầy đủ này
-├── README.md                  # Hướng dẫn nhanh ban đầu
+├── README.md                  # Hướng dẫn nhanh & bảng tóm tắt
 └── configs/
     ├── 99-disable-stub.conf
     ├── db.192.168.23
@@ -187,9 +192,13 @@ sudo systemctl enable --now nginx
 
 ```bash
 # [Chạy trên VM3 — Client động / .128]
-sudo dhclient -r ens33 && sudo dhclient ens33    # hoặc reboot VM
+sudo dhclient -r ens33 && sudo dhclient ens33    # hoặc reboot VM / sudo networkctl renew ens33
 curl http://labdns.arch
 ```
+
+> [!TIP]
+> **Làm sao để các VM tự nhận `.130` làm DHCP server?**
+> Client không cấu hình trỏ tay về `.130` — nó gửi broadcast `DHCP Discover` ra mạng `VMnet8`. Chỉ cần: (1) tất cả VM nối cùng **`VMnet8` (NAT)**, (2) đã **tắt DHCP mặc định của VMware** trên `VMnet8`, (3) `isc-dhcp-server` đang chạy trên **VM1 (`.130`)**, và (4) renew lại DHCP trên **VM2/VM3** (xác minh trên VM1 bằng `sudo journalctl -u isc-dhcp-server -n 20 --no-pager` hoặc `sudo cat /var/lib/dhcp/dhcpd.leases`).
 
 **Bảng tra cứu nhanh: script/cấu hình nào chạy hoặc nằm ở đâu?**
 
