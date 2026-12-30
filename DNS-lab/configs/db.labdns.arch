@@ -1,0 +1,17 @@
+$TTL    86400
+@       IN      SOA     ns1.labdns.arch. admin.labdns.arch. (
+                        2026123002      ; Serial (YYYYMMDDNN - tăng lên mỗi khi sửa file)
+                        3600            ; Refresh (1 giờ)
+                        1800            ; Retry (30 phút)
+                        604800          ; Expire (7 ngày)
+                        86400 )         ; Negative Cache TTL (1 ngày)
+
+; Nameserver chính
+@       IN      NS      ns1.labdns.arch.
+
+; DNS + DHCP Server (.130)
+ns1     IN      A       192.168.23.130
+
+; Nginx Web Server (.129)
+@       IN      A       192.168.23.129
+www     IN      CNAME   labdns.arch.

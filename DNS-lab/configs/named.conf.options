@@ -1,0 +1,58 @@
+acl "lan_clients" {
+    127.0.0.0/8;
+    192.168.23.0/24;
+};
+
+options {
+    directory "/var/cache/bind";
+
+    // Lắng nghe trên localhost và IP LAN của server
+    listen-on port 53 { 127.0.0.1; 192.168.23.130; };
+    listen-on-v6 { none; };
+
+    // Cho phép truy vấn & đệ quy chỉ từ mạng LAN và localhost
+    recursion yes;
+    allow-query { lan_clients; };
+    allow-recursion { lan_clients; };
+
+    // Bảo mật cơ bản
+    allow-transfer { none; };
+    version "not disclosed";
+
+    // Forward tên miền bên ngoài sang Cloudflare & Google
+    forwarders {
+        1.1.1.1;
+        8.8.8.8;
+    };
+    forward only;
+
+    // Bật xác thực DNSSEC
+    dnssec-validation auto;
+
+    // Bật ghi log truy vấn DNS (chi tiết channel nằm trong block logging bên dưới)
+    querylog yes;
+
+    auth-nxdomain no;
+};
+
+logging {
+    channel query_log {
+        file "/var/log/named/query.log" versions 5 size 10m;
+        severity info;
+        print-time yes;
+        print-category yes;
+        print-severity yes;
+    };
+
+    channel default_log {
+        file "/var/log/named/named.log" versions 3 size 10m;
+        severity notice;
+        print-time yes;
+        print-category yes;
+        print-severity yes;
+    };
+
+    category queries { query_log; };
+    category default { default_log; };
+    category general { default_log; };
+};
